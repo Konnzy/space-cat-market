@@ -37,12 +37,18 @@ class CatalogServiceTest {
 
     private AnnotationConfigApplicationContext context;
     private CatalogService service;
+    private int catalogAttempts;
 
     @BeforeEach
     void setUp(WireMockRuntimeInfo wireMock) {
         context = new AnnotationConfigApplicationContext();
         context.registerBean("catalogRestClient", RestClient.class,
-                () -> RestClient.builder().baseUrl(wireMock.getHttpBaseUrl()).build());
+                () -> RestClient.builder().baseUrl(wireMock.getHttpBaseUrl())
+                        .requestInterceptor((request, body, execution) -> {
+                            catalogAttempts++;
+                            return execution.execute(request, body);
+                        })
+                        .build());
         context.register(CatalogService.class, RetryTestConfiguration.class);
         context.refresh();
 
@@ -269,7 +275,8 @@ class CatalogServiceTest {
 
         assertThrows(CatalogUnavailableException.class, () -> service.findById(15));
 
-        verify(3, getRequestedFor(urlEqualTo("/products/15")));
+        // Count service attempts before the transport, which can retry a reset on its own.
+        assertEquals(3, catalogAttempts);
     }
 
     @Configuration(proxyBeanMethods = false)

@@ -4,7 +4,7 @@ name: Build and Test Coverage
 
 on:
   pull_request:
-    branches: [lab1-fixes, main, master]
+    branches: [lab1-fixes, lab3-databases, main, master]
     types: [opened, synchronize, reopened, edited, ready_for_review]
   push:
     branches: ['**']

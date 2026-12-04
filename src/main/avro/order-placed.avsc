@@ -1,0 +1,24 @@
+{
+  "type": "record",
+  "name": "OrderPlaced",
+  "namespace": "com.market.spacecatmarket.avro",
+  "fields": [
+    { "name": "orderId", "type": "string" },
+    {
+      "name": "items",
+      "type": {
+        "type": "array",
+        "items": {
+          "type": "record",
+          "name": "OrderPlacedItem",
+          "fields": [
+            { "name": "productId", "type": "string" },
+            { "name": "quantity", "type": "int" }
+          ]
+        }
+      }
+    },
+    { "name": "totalAmountMinor", "type": "long", "doc": "Total in the shop currency's minor units." },
+    { "name": "catNames", "type": { "type": "array", "items": "string" } }
+  ]
+}

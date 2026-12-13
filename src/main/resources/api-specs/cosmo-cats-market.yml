@@ -18,7 +18,39 @@ tags:
     description: Local marketplace Product CRUD
   - name: External catalog
     description: Read-only third-party catalog integration
+  - name: Cosmo Cats
+    description: List of Cosmo Cats controlled by a feature flag
 paths:
+  /api/v1/cosmo-cats:
+    get:
+      tags: [Cosmo Cats]
+      operationId: getCosmoCats
+      summary: List Cosmo Cats
+      description: Available when the feature.cosmoCats.enabled flag is true.
+      responses:
+        '200':
+          description: Cosmo Cat names.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: string
+              example: [Nova, Orbit, Comet]
+        '404':
+          description: The Cosmo Cats feature is disabled.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: https://cosmo-cats.market/errors/feature-not-available
+                title: Feature not available
+                status: 404
+                detail: "Feature 'cosmoCats' is disabled."
+                instance: /api/v1/cosmo-cats
+        '500':
+          $ref: '#/components/responses/InternalError'
   /api/v1/products:
     get:
       tags: [Products]

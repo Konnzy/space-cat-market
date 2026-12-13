@@ -5,6 +5,7 @@ import com.market.spacecatmarket.application.ProductNotFoundException;
 import com.market.spacecatmarket.application.catalog.CatalogProductNotFoundException;
 import com.market.spacecatmarket.application.catalog.CatalogUnavailableException;
 import com.market.spacecatmarket.domain.Category;
+import com.market.spacecatmarket.feature.FeatureNotAvailableException;
 import jakarta.validation.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -125,6 +126,12 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     public ResponseEntity<Object> handleNotFound(RuntimeException exception, WebRequest request) {
         log.info("Resource not found: path={}, detail={}", requestPath(request), exception.getMessage());
         return problem(HttpStatus.NOT_FOUND, "not-found", "Product not found", exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(FeatureNotAvailableException.class)
+    public ResponseEntity<Object> handleFeatureNotAvailable(FeatureNotAvailableException exception, WebRequest request) {
+        return problem(HttpStatus.NOT_FOUND, "feature-not-available", "Feature not available",
+                exception.getMessage(), request);
     }
 
     @ExceptionHandler(CatalogUnavailableException.class)

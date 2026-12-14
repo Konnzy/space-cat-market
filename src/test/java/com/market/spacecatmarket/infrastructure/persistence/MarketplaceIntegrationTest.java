@@ -73,10 +73,11 @@ class MarketplaceIntegrationTest {
         return productRepository.findByPublicId(product.id()).orElseThrow().getStockQuantity();
     }
 
-    @Test void migrationsCreateFiveTablesSequencesConstraintsAndIndexes() {
+    @Test void migrationsCreateTablesSequencesConstraintsAndIndexes() {
         List<String> tables = jdbc.queryForList("SELECT tablename FROM pg_tables WHERE schemaname='public'", String.class);
-        assertTrue(tables.containsAll(List.of("customers", "categories", "products", "orders", "order_details", "databasechangelog")));
-        assertEquals(7, jdbc.queryForObject("SELECT count(*) FROM databasechangelog", Integer.class));
+        assertTrue(tables.containsAll(List.of("customers", "categories", "products", "orders", "order_details",
+            "kafka_orders", "kafka_order_items", "kafka_order_cat_names", "databasechangelog")));
+        assertEquals(8, jdbc.queryForObject("SELECT count(*) FROM databasechangelog", Integer.class));
         assertEquals(5, jdbc.queryForObject("SELECT count(*) FROM information_schema.sequences WHERE sequence_schema='public'", Integer.class));
         List<String> indexes = jdbc.queryForList("SELECT indexname FROM pg_indexes WHERE schemaname='public'", String.class);
         assertTrue(indexes.containsAll(List.of("idx_product_name", "uq_customer_email", "uq_product_category_name", "uq_order_number")));

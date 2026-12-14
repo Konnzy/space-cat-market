@@ -1,74 +1,40 @@
-# Cosmo Cats Intergalactic Marketplace – PostgreSQL і Kafka
+# Cosmo Cats Intergalactic Marketplace
 
-Spring Boot 4.1.1, Java 25, PostgreSQL, Liquibase, Spring Data JPA та Testcontainers.
+Cosmo Cats Intergalactic Marketplace is a REST API for a space-themed online store, built with Java 25 and Spring Boot. It combines a searchable product catalog, inventory and order management, sales reporting, and asynchronous order submission through Apache Kafka.
 
-## Частина 1. Проєктування бази даних і міграції Liquibase
+## Catalog, inventory, and orders
 
-Спроєктовано PostgreSQL-базу в 3NF із п’яти таблиць:
+The API supports creating and managing products and categories. Catalog queries support search, filtering, sorting, and both page-based and cursor-based pagination. Products can be archived while preserving their purchase history.
 
-- `customers` — покупці та їхні унікальні email.
-- `categories` — коди й назви категорій товарів.
-- `products` — товари, поточні ціни, залишки, категорії та стан архівування.
-- `orders` — покупець, унікальний номер, дата й статус замовлення.
-- `order_details` — товари замовлення, кількість і ціна на момент оформлення.
+The `/api/v1/orders` API handles order creation, updates to order items, and cancellations. Each operation updates the order and its associated stock levels in a single database transaction. Database locks protect inventory when concurrent requests update the same product.
 
-Через Liquibase реалізовано версіоноване створення таблиць, sequence, зв’язків, індексів і перевірок цілісності. Додано унікальність email покупця, номера замовлення та назви товару в межах категорії. Окрема міграція додає архівування товарів зі збереженням історії покупок.
+## Sales reporting
 
-## Частина 2. Доступ до даних і бізнес-логіка зі Spring Data JPA
+The reporting API provides data on popular products, sales by category, revenue, the most active customers, and products with no sales. Reports are generated from order history, which records the price paid for each item at the time of purchase.
 
-Реалізовано JPA-сутності, репозиторії та CRUD для товарів, категорій і замовлень. Сервісний шар використовує `@Transactional`. Оформлення, редагування позицій і скасування замовлень атомарно змінюють залишки. Песимістичні блокування захищають від конфліктів паралельних операцій.
+## Asynchronous order submission
 
-Пагінація, курсорні вибірки, пошук, фільтрація та сортування товарів виконуються в БД. Через JPQL і projections реалізовано звіти про популярні товари, продажі за категоріями, виручку, найактивніших покупців і товари без продажів.
+The separate `POST /orders` endpoint accepts an order and publishes an Avro-encoded `order-placed` event to Kafka. Once Kafka acknowledges the event, the API returns `202 Accepted` with the order ID. A consumer then stores the event in PostgreSQL. Avro schemas are managed through Schema Registry.
 
-Для додаткових вимог реалізовано унікальність назви товару в категорії, Natural ID замовлення та projections із JPQL-фільтрацією й сортуванням.
+## Database and testing
 
-## Частина 3. Інтеграційне тестування з Docker і Testcontainers та покриття коду
+PostgreSQL stores customers, categories, products, orders, and order items. Spring Data JPA handles data access, and Liquibase manages versioned schema migrations, constraints, and indexes.
 
-Налаштовано інтеграційні тести з PostgreSQL у Docker через Testcontainers. Перевірено міграції, CRUD, обмеження, пагінацію, фільтри, архівування, Natural ID, звіти, rollback і конкурентні зміни залишків.
+Integration tests use Testcontainers to run PostgreSQL and Embedded Kafka to verify the event flow. GitHub Actions runs the Maven build and tests, and JaCoCo measures code coverage.
 
-За результатом запуску `clean verify` успішно пройшли **175 тестів**, без помилок і пропусків. Покриття JaCoCo становить **94,67% рядків** і **87,50% гілок**. У CI налаштовано перевірку мінімум **80% покриття рядків**.
+## Getting started
 
-Для запуску тестів потрібні JDK 25 і запущений Docker:
+You need JDK 25 and a running Docker installation. From the repository root, start PostgreSQL, Kafka, and Schema Registry, then run the application.
 
-```powershell
+~~~powershell
+docker compose up -d --wait
+.\mvnw.cmd spring-boot:run
+~~~
+
+Run the test suite and generate the coverage report with:
+
+~~~powershell
 .\mvnw.cmd clean verify
-```
+~~~
 
-Для локального запуску застосунку:
-
-```powershell
-docker compose up -d --wait
-.\mvnw.cmd spring-boot:run
-```
-
-Звіт покриття після збірки доступний у `target/site/jacoco/index.html`.
-
-
-## Лабораторна 4.2 – Від клієнта до кошика через Kafka
-
-`POST /orders` приймає товари, загальну суму в найменших одиницях валюти та імена котиків. Після підтвердження Kafka повертає `202 Accepted` та `orderId`. Слухач зберігає Avro-подію з топіка `order-placed` у таблицях `kafka_orders`, `kafka_order_items` і `kafka_order_cat_names`. Замовлення з цього ендпоїнта зберігаються як дані отриманої події. Каталог, залишки та замовлення `/api/v1/orders` обслуговує бізнес-логіка лабораторної 3.
-
-Після запуску Docker Compose і застосунку за командами вище надішліть запит із PowerShell.
-
-```powershell
-$order = Invoke-RestMethod -Method Post -Uri http://localhost:8080/orders -ContentType application/json -Body '{
-  "items": [{"productId": "00000000-0000-0000-0000-000000000001", "quantity": 2}],
-  "totalAmountMinor": 3998,
-  "catNames": ["Cosmo", "Luna"]
-}'
-Invoke-RestMethod http://localhost:8082/subjects/order-placed-value/versions
-docker compose exec -T postgres psql -U cosmo -d cosmo_cats -c "SELECT * FROM kafka_orders WHERE order_id = '$($order.orderId)';"
-```
-
-Запис у БД з’являється асинхронно після відповіді API. Якщо порт PostgreSQL зайнятий, виконайте запуск на іншому порту.
-
-```powershell
-$env:POSTGRES_PORT = '55432'
-$env:DB_URL = 'jdbc:postgresql://localhost:55432/cosmo_cats'
-docker compose up -d --wait
-.\mvnw.cmd spring-boot:run
-```
-
-Для Kafka й Schema Registry можна змінити `KAFKA_PORT` і `SCHEMA_REGISTRY_PORT` у Compose та відповідні адреси `KAFKA_BOOTSTRAP_SERVERS` і `SCHEMA_REGISTRY_URL` у застосунку.
-
-`.\mvnw.cmd "-Dtest=OrderKafkaIntegrationTest" test` запускає перевірки з `@EmbeddedKafka`, тестовим Schema Registry і PostgreSQL у Testcontainers.
+The JaCoCo report is available at `target/site/jacoco/index.html`.
